@@ -8,17 +8,27 @@ plugins:
     allowSearch: true
     allowDirectVideoIds: true
     allowDirectPlaylistIds: true
+    # Order matters: clients are tried top to bottom until one can play the track.
     clients:
       - MUSIC
-      - ANDROID_VR
+      - TVHTML5_SIMPLY
       - WEB
+      - MWEB
+      - ANDROID_VR
       - WEBEMBEDDED
-  oauth :
-    enabled : true
+      - TV
+    # Signature deciphering is done by the yt-cipher container (see docker-compose.yml),
+    # so YouTube player-script changes no longer break playback.
+    # The password is injected via PLUGINS_YOUTUBE_REMOTECIPHER_PASSWORD.
+    remoteCipher:
+      url: "http://yt-cipher:8001"
+      userAgent: "discord-music-bot"
+    oauth:
+      enabled: true
 
 lavalink:
   plugins:
-    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.0"
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
 
   server:
     password: "${LAVALINK_SERVER_PASSWORD}"

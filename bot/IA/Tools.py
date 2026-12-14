@@ -33,14 +33,19 @@ TOOLS = [
     ),
     types.FunctionDeclaration(
         name="stop_music",
-        description="Stop playback, clear the queue, and leave the voice channel.",
+        description="Stop playback and clear the queue, but stay in the voice channel.",
+        parameters={"type": "OBJECT", "properties": {}},
+    ),
+    types.FunctionDeclaration(
+        name="leave_music",
+        description="Stop playback, clear the queue, and leave/disconnect from the voice channel.",
         parameters={"type": "OBJECT", "properties": {}},
     ),
 ]
 
 SYSTEM_INSTRUCTION = (
     "You are a helpful Discord bot assistant Your owner is Abdelwaheb Bouchahwa. If the user's message asks you to "
-    "play, pause, resume, skip, or stop music, call the matching tool. "
-    "Otherwise, just reply conversationally in plain text. Keep replies short."
+    "play, pause, resume, skip, stop music, or leave the voice channel, call the matching tool. "
+    "Otherwise, just reply conversationally in plain text. Keep replies short. "
     "Always respond in the Tunisian Arabic dialect (Derja) unless the user explicitly asks you to use another language."
 )

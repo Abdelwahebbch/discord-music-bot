@@ -4,9 +4,10 @@ import discord
 import wavelink
 from discord.ext import commands
 from dotenv import load_dotenv
-from bot.IA.aiActions import ask_gemini, execute_action
 
 load_dotenv()
+
+from bot.IA.aiActions import ask_gemini, execute_action  # noqa: E402  (needs env loaded first)
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 LAVALINK_HOST = os.getenv("LAVALINK_HOST", "localhost")
@@ -54,40 +55,58 @@ class MusicBot(commands.Bot):
             self.user,
             self.user.id,
         )
-    async def on_message(self, message: discord.Message, ) :
-        if message.author.bot :
+    async def on_message(self, message: discord.Message):
+        if message.author.bot:
             return
-        if self.user not in message.mentions and not isinstance(message.channel, discord.DMChannel) :
-            return
-        content = message.content.replace(f"<@{self.user.id}>", "").strip()
-        if not content :
-            return
-        async with message.channel.typing():
-            response = await ask_gemini(content)
+        await self.process_commands(message)
 
-            candidate = response.candidates[0]
+        if self.user not in message.mentions and not isinstance(message.channel, discord.DMChannel):
+            return
+        content = (
+            message.content
+            .replace(f"<@{self.user.id}>", "")
+            .replace(f"<@!{self.user.id}>", "")
+            .strip()
+        )
+        if not content:
+            return
+
+        async with message.channel.typing():
+            try:
+                response = await ask_gemini(content)
+            except Exception:
+                logging.exception("Gemini request failed")
+                await message.channel.send("❌ Ma najjamtech nkalem Gemini tawa, 3awed ba3d chwaya.")
+                return
+
             function_call = None
             text_reply = None
+            if response.candidates and response.candidates[0].content:
+                for p in response.candidates[0].content.parts or []:
+                    if getattr(p, "function_call", None):
+                        function_call = p.function_call
+                    elif getattr(p, "text", None):
+                        text_reply = p.text
 
-            for p in candidate.content.parts :
-                if getattr(p,"function_call",None):
-                    function_call = p.function_call
-                elif getattr(p,"text",None):
-                    text_reply = p.text
-            if function_call :
-                result = await execute_action(bot,
-                    function_call.name , dict(function_call.args) , message
-                )
+            if function_call:
+                try:
+                    result = await execute_action(
+                        self, function_call.name, dict(function_call.args or {}), message
+                    )
+                except Exception:
+                    logging.exception("Action %s failed", function_call.name)
+                    result = "❌ Something went wrong."
                 await message.channel.send(result)
-            elif text_reply :
-                await message.channel.send(text_reply)
-            else :
+            elif text_reply:
+                await message.channel.send(text_reply[:2000])
+            else:
                 await message.channel.send("Mmmmmmmm ma3endich fekra")
-
 
 
 bot = MusicBot()
 
 
 if __name__ == "__main__":
-    bot.run(TOKEN)
+    if not TOKEN:
+        raise SystemExit("DISCORD_TOKEN is not set.")
+    bot.run(TOKEN, log_handler=None)
