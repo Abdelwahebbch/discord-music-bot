@@ -1,12 +1,33 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
+
+  yt-cipher:
+    image: ghcr.io/kikkia/yt-cipher:master
+    container_name: discord-yt-cipher
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      OVERRIDE_PLAYER_VARIANT: IAS
+      API_TOKEN: ${LAVALINK_PASSWORD}
+    expose:
+      - "8001"
+    networks:
+      - music
 
   lavalink:
     image: ghcr.io/lavalink-devs/lavalink:4-alpine
     container_name: discord-lavalink
-    restart: no
+    restart: unless-stopped
+    logging: *default-logging
 
     environment:
       LAVALINK_SERVER_PASSWORD: ${LAVALINK_PASSWORD}
+      PLUGINS_YOUTUBE_REMOTECIPHER_PASSWORD: ${LAVALINK_PASSWORD}
       _JAVA_OPTIONS: "-Xmx1G"
 
     volumes:
@@ -14,6 +35,16 @@ services:
 
     expose:
       - "2333"
+
+    depends_on:
+      - yt-cipher
+
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header \"Authorization: $$LAVALINK_SERVER_PASSWORD\" http://localhost:2333/version || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
     networks:
       - music
@@ -24,7 +55,8 @@ services:
       dockerfile: Dockerfile
 
     container_name: discord-music-bot
-    restart: no
+    restart: unless-stopped
+    logging: *default-logging
 
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN}
@@ -37,7 +69,8 @@ services:
       - ./Assets/font.ttf:/app/font.ttf
 
     depends_on:
-      - lavalink
+      lavalink:
+        condition: service_healthy
 
     networks:
       - music
