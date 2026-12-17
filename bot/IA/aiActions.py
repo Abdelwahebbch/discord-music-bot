@@ -26,15 +26,22 @@ def get_gemini() -> genai.Client:
     return _gemini
 
 
-async def ask_gemini(prompt: str):
+async def ask_gemini(contents: list[types.Content], music_state: str):
     return await get_gemini().aio.models.generate_content(
         model=GEMINI_MODEL,
-        contents=prompt,
+        contents=contents,
         config=types.GenerateContentConfig(
             tools=[types.Tool(function_declarations=TOOLS)],
-            system_instruction=SYSTEM_INSTRUCTION,
+            system_instruction=f"{SYSTEM_INSTRUCTION}\n\nCurrent music state:\n{music_state}",
         ),
     )
+
+
+def _int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 async def execute_action(b: commands.Bot, name: str, args: dict, message: discord.Message) -> str:
@@ -48,22 +55,33 @@ async def execute_action(b: commands.Bot, name: str, args: dict, message: discor
     user_voice = voice_state.channel if voice_state else None
 
     if name == "play_music":
-        query = args.get("query", "")
-        return await music_cog.play_track(guild, user_voice, query)
+        return await music_cog.play_track(
+            guild, user_voice, args.get("query", ""), home=message.channel, requester=message.author.id
+        )
 
-    if name == "skip_music":
-        return await music_cog.skip_track(guild)
+    simple = {
+        "skip_music": music_cog.skip_track,
+        "pause_music": music_cog.pause_track,
+        "resume_music": music_cog.resume_track,
+        "stop_music": music_cog.stop_track,
+        "leave_music": music_cog.leave_channel,
+        "now_playing": music_cog.now_playing,
+        "shuffle_queue": music_cog.shuffle_queue,
+        "clear_queue": music_cog.clear_queue,
+    }
+    if name in simple:
+        return await simple[name](guild)
 
-    if name == "pause_music":
-        return await music_cog.pause_track(guild)
+    if name == "show_queue":
+        return await music_cog.show_queue(guild, _int(args.get("page"), 1))
 
-    if name == "resume_music":
-        return await music_cog.resume_track(guild)
+    if name == "set_volume":
+        return await music_cog.set_volume(guild, _int(args.get("level"), -1))
 
-    if name == "stop_music":
-        return await music_cog.stop_track(guild)
+    if name == "set_loop":
+        return await music_cog.set_loop(guild, str(args.get("mode", "")).lower() or None)
 
-    if name == "leave_music":
-        return await music_cog.leave_channel(guild)
+    if name == "remove_from_queue":
+        return await music_cog.remove_track(guild, _int(args.get("position")))
 
     return "❌ Unknown action."
