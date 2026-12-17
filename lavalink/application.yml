@@ -11,12 +11,12 @@ plugins:
     # Order matters: clients are tried top to bottom until one can play the track.
     clients:
       - MUSIC
+      - TV
+      - ANDROID_VR
       - TVHTML5_SIMPLY
       - WEB
       - MWEB
-      - ANDROID_VR
       - WEBEMBEDDED
-      - TV
     # Signature deciphering is done by the yt-cipher container (see docker-compose.yml),
     # so YouTube player-script changes no longer break playback.
     # The password is injected via PLUGINS_YOUTUBE_REMOTECIPHER_PASSWORD.
