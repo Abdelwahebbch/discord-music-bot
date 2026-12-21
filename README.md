@@ -12,7 +12,7 @@ A modern, feature-rich Discord bot built with **discord.py v2**, **Wavelink (Lav
 * ⚡ **Slash Commands**: `/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/leave`, `/queue`, `/nowplaying`, `/volume`, `/loop`, `/shuffle`, `/remove`, `/clear`, `/forget`.
 * 🎛️ **Player Buttons**: Each song posts a "Now playing" message with Pause/Resume, Skip, Stop, Loop and Shuffle buttons, for people in the bot's voice channel.
 * 🛟 **Reliability**: Leaves after 1 minute alone in the voice channel or 5 minutes without music, says when a song can't be played, and reconnects by itself when Lavalink restarts.
-* 🎨 **Dynamic Welcome Cards**: Automatically generate and send custom welcome images upon user join events.
+* 👋 **Smart Welcome & Onboarding**: Personal welcome (channel, DM or both) with the welcome card, interest roles (`/interests`), a guided tour (`/tour`), channel suggestions (`/discover`) and optional verification, all configured per server with `/onboarding`. See [docs/ONBOARDING.md](docs/ONBOARDING.md).
 * 🐳 **Docker-Ready**: Fully containerized using `Docker` and `docker-compose`.
 
 ---
@@ -25,13 +25,17 @@ A modern, feature-rich Discord bot built with **discord.py v2**, **Wavelink (Lav
 │   ├── cogs/
 │   │   ├── music.py         # Music commands, events and the Lavalink watchdog
 │   │   ├── assistant.py     # Gemini chat (mentions and DMs) with per-channel memory
-│   │   └── welcome.py       # Dynamic welcome card event listener
+│   │   └── onboarding.py    # Join/leave events and member onboarding commands
+│   ├── onboarding/          # Welcome, interests, tour, recommendations, verification, /onboarding admin
+│   │   └── migrations/      # SQLite schema, applied at start-up
 │   ├── music/
 │   │   └── player.py        # Player with its "Now playing" message and buttons
 │   └── IA/
 │       ├── aiActions.py     # Gemini client and AI action router
 │       ├── Tools.py         # Actions Gemini can call, and its instructions
 │       └── memory.py        # Conversation memory per channel
+├── data/                    # onboarding.db (created at start-up, not in git)
+├── docs/ONBOARDING.md       # Onboarding setup guide
 ├── assets/
 │   ├── background.png       # Welcome card template (800x300)
 │   └── font.ttf             # Custom font file

@@ -64,9 +64,12 @@ services:
       LAVALINK_HOST: lavalink
       LAVALINK_PORT: 2333
       LAVALINK_PASSWORD: ${LAVALINK_PASSWORD}
+      ONBOARDING_DB_PATH: /app/data/onboarding.db
     volumes:
       - ./Assets/background.png:/app/background.png
       - ./Assets/font.ttf:/app/font.ttf
+      # Onboarding settings and member progress (SQLite). Keep this folder in your backups.
+      - ./data:/app/data
 
     depends_on:
       lavalink:

@@ -45,7 +45,7 @@ class MusicBot(commands.Bot):
         )
 
         await self.load_extension("bot.cogs.music")
-        await self.load_extension("bot.cogs.welcome")
+        await self.load_extension("bot.cogs.onboarding")
         await self.load_extension("bot.cogs.assistant")
         await self.tree.sync()
 

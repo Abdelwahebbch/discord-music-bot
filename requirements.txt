@@ -4,3 +4,4 @@ python-dotenv>=1.0,<2.0
 PyNaCl
 google-genai
 Pillow
+aiosqlite>=0.20,<1
