@@ -32,6 +32,7 @@ class GuildConfig:
     newcomer_role_id: int | None
     verified_role_id: int | None
     verification_channel_id: int | None
+    join_role_id: int | None
     require_rules: bool
     rules_text: str
     max_attempts: int
