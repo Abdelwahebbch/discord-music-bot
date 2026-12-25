@@ -8,7 +8,8 @@ from discord.ext import commands
 from bot.onboarding import discover, interests, tour, verification, welcome
 from bot.onboarding.admin import OnboardingAdmin
 from bot.onboarding.common import STORE_ATTR, record, reply
-from bot.onboarding.store import Store
+from bot.onboarding.safety import safe_role
+from bot.onboarding.store import GuildConfig, Store
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +21,22 @@ DYNAMIC_ITEMS = (
     tour.TourButton,
     verification.VerifyButton,
 )
+
+
+async def add_join_role(store: Store, cfg: GuildConfig, member: discord.Member) -> None:
+    """Give the server's join role; a refusal is reported to the moderators and doesn't stop the welcome."""
+    role, problem = safe_role(member.guild, cfg.join_role_id)
+    if problem:
+        await record(store, member.guild, cfg, member, "join_role_failed", problem, notify=True)
+        return
+    if member.get_role(role.id):
+        return
+    try:
+        await member.add_roles(role, reason="Onboarding: join role")
+    except discord.HTTPException as e:
+        await record(store, member.guild, cfg, member, "join_role_failed", str(e), notify=True)
+        return
+    await record(store, member.guild, cfg, member, "join_role_added")
 
 
 class Onboarding(commands.Cog):
@@ -53,6 +70,8 @@ class Onboarding(commands.Cog):
                 return
             if not await self.store.claim_welcome(member.guild.id, member.id):
                 return  # already handled (duplicate event)
+            if cfg.join_role_id:
+                await add_join_role(self.store, cfg, member)
             if cfg.verification_enabled:
                 await verification.add_newcomer_role(self.store, cfg, member)
             await welcome.send_welcome(self.store, cfg, member)
