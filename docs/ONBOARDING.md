@@ -8,7 +8,7 @@ Every server has its own settings, stored in SQLite (`data/onboarding.db`).
 
 1. **Developer Portal → your app → Bot**: *Server Members Intent* must be on (the bot already needs it).
 2. **Bot permissions** in your server: View Channels, Send Messages, Embed Links, Attach Files, **Manage Roles**.
-3. **Role order** (Server Settings → Roles): drag the bot's role **above** the newcomer, verified and interest roles.
+3. **Role order** (Server Settings → Roles): drag the bot's role **above** the join, newcomer, verified and interest roles.
    The bot refuses to hand out any role above its own, managed roles, @everyone, and roles with moderator
    permissions (Administrator, Manage Server/Roles/Channels/Messages, Kick, Ban, Timeout…).
 
@@ -30,6 +30,20 @@ Texts accept `{user}` (mention), `{username}`, `{server}` and `{member_count}`.
 `mode` can be `channel`, `dm` or `both`; when a member's DMs are closed, the welcome goes to the channel.
 
 Members can come back any time with `/interests`, `/discover`, `/tour` and `/verify`.
+
+### Join role
+
+```
+/onboarding configure join_role:@Member      → given to every new member as soon as they join
+/onboarding configure clear:join_role        → stop giving it
+```
+
+- It is given before the welcome, whether verification is on or off, and it stays (verifying doesn't remove it).
+- Only new joins get it. For members already in the server: Server Settings → Roles → the role → *Manage Members*
+  → *Add Members*.
+- If it can't be given (role deleted, moved above the bot's role…), the welcome still goes out and the log channel is told.
+- With verification on, it must differ from the newcomer and verified roles, and it must not open the channels newcomers
+  shouldn't see: `/onboarding status` checks this together with the newcomer role.
 
 ## 3. Verification (optional)
 
