@@ -57,9 +57,9 @@ def visible_channel(member: discord.Member, channel_id: int | None) -> discord.a
 
 
 def channels_visible_to_newcomers(
-        guild: discord.Guild, newcomer_role: discord.Role, allowed_ids: set[int]
+        guild: discord.Guild, newcomer_roles: list[discord.Role], allowed_ids: set[int]
 ) -> list[discord.abc.GuildChannel]:
-    """Channels a member with only the newcomer role could still open, outside the onboarding channels.
+    """Channels a member with only the roles given on join could still open, outside the onboarding channels.
 
     Hiding channels in the bot is not security: Discord's channel permissions must deny them.
     """
@@ -67,6 +67,30 @@ def channels_visible_to_newcomers(
     for channel in guild.channels:
         if isinstance(channel, discord.CategoryChannel) or channel.id in allowed_ids:
             continue
-        if channel.permissions_for(newcomer_role).view_channel:
+        if roles_can_view(channel, newcomer_roles):
             leaks.append(channel)
     return leaks
+
+
+def roles_can_view(channel: discord.abc.GuildChannel, roles: list[discord.Role]) -> bool:
+    """Whether a member holding exactly these roles (plus @everyone) can see the channel.
+
+    Follows Discord's order: server permissions of all the roles, then the @everyone overwrite,
+    then every role overwrite together, where any role's allow beats another role's deny.
+    """
+    everyone = channel.guild.default_role
+    base = discord.Permissions(everyone.permissions.value)
+    for role in roles:
+        base.value |= role.permissions.value
+    if base.administrator:
+        return True
+    can_view = base.view_channel
+    everyone_overwrite = channel.overwrites_for(everyone).view_channel
+    if everyone_overwrite is not None:
+        can_view = everyone_overwrite
+    role_overwrites = [channel.overwrites_for(role).view_channel for role in roles]
+    if False in role_overwrites:
+        can_view = False
+    if True in role_overwrites:
+        can_view = True
+    return can_view
