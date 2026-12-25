@@ -60,6 +60,16 @@ def validate(guild: discord.Guild, cfg: GuildConfig) -> list[str]:
         problem = channel_problem(guild.get_channel(cfg.log_channel_id))
         if problem:
             errors.append(f"Log channel: {problem}.")
+    if cfg.join_role_id:
+        problem = role_problem(guild, guild.get_role(cfg.join_role_id))
+        if problem:
+            errors.append(f"Join role: {problem}.")
+        if cfg.verification_enabled and cfg.join_role_id == cfg.newcomer_role_id:
+            errors.append("The join role and the newcomer role must be different "
+                          "(the newcomer role is removed after verification, the join role stays).")
+        if cfg.verification_enabled and cfg.join_role_id == cfg.verified_role_id:
+            errors.append("The join role and the verified role must be different, "
+                          "or everyone would be verified as soon as they join.")
     if cfg.verification_enabled:
         if not cfg.newcomer_role_id:
             errors.append("Verification needs a newcomer role.")
@@ -87,10 +97,18 @@ async def warnings(store: Store, guild: discord.Guild, cfg: GuildConfig) -> list
     notes = []
     if not cfg.enabled:
         notes.append("Onboarding is off: new members are not welcomed.")
+    join_role = guild.get_role(cfg.join_role_id) if cfg.join_role_id else None
+    if cfg.join_role_id:
+        problem = role_problem(guild, join_role)
+        if problem:
+            notes.append(f"Join role: {problem}. New members don't get it.")
+            join_role = None
     for interest in await store.list_interests(guild.id):
         problem = role_problem(guild, guild.get_role(interest.role_id))
         if problem:
             notes.append(f"Interest **{interest.label}**: {problem}.")
+        if interest.role_id == cfg.join_role_id:
+            notes.append(f"Interest **{interest.label}** uses the join role: members who untick it lose that role.")
     for label, channel_id, _ in await store.all_recommendations(guild.id):
         if guild.get_channel(channel_id) is None:
             notes.append(f"A channel recommended for **{label}** was deleted.")
@@ -104,13 +122,17 @@ async def warnings(store: Store, guild: discord.Guild, cfg: GuildConfig) -> list
         newcomer = guild.get_role(cfg.newcomer_role_id) if cfg.newcomer_role_id else None
         if newcomer is not None:
             allowed = {cfg.verification_channel_id, cfg.welcome_channel_id}
-            leaks = channels_visible_to_newcomers(guild, newcomer, {c for c in allowed if c})
+            on_join = [newcomer] + ([join_role] if join_role is not None else [])
+            leaks = channels_visible_to_newcomers(guild, on_join, {c for c in allowed if c})
             if leaks:
                 names = ", ".join(c.mention for c in leaks[:10]) + (" …" if len(leaks) > 10 else "")
+                fix = (f"deny **View Channel** to {newcomer.mention} there (or to @everyone, and allow it "
+                       f"to the verified role)")
+                if join_role is not None:
+                    fix += f", and make sure {join_role.mention} doesn't allow it, since it is given on join too"
                 notes.append(
                     f"🔓 Newcomers can still see {len(leaks)} channel(s): {names}. Hiding them in the bot is not "
-                    f"enough: deny **View Channel** to {newcomer.mention} there (or to @everyone, and allow it "
-                    f"to the verified role)."
+                    f"enough: {fix}."
                 )
         if not cfg.verified_role_id:
             notes.append("No verified role: verifying only removes the newcomer role.")
@@ -143,6 +165,7 @@ def summary_embed(cfg: GuildConfig, guild: discord.Guild, title: str) -> discord
     embed = discord.Embed(title=title, colour=colour_of(cfg))
     embed.add_field(name="Status", value="✅ on" if cfg.enabled else "⏸️ off")
     embed.add_field(name="Welcome", value=f"{cfg.welcome_mode} · {ch(cfg.welcome_channel_id)}")
+    embed.add_field(name="Join role", value=rl(cfg.join_role_id))
     embed.add_field(name="Tour", value=cfg.tour_mode)
     embed.add_field(
         name="Verification",
@@ -308,6 +331,7 @@ class OnboardingAdmin(app_commands.Group, name="onboarding", description="Set up
     @app_commands.command(name="setup", description="Turn on onboarding for this server")
     @app_commands.describe(
         welcome_channel="Where welcome messages go", mode="Welcome in the channel, by DM, or both",
+        join_role="Role given to every new member as soon as they join",
         verification="Make newcomers verify before they see every channel",
         newcomer_role="Role given on join until verified (needed for verification)",
         verified_role="Role given after verification", verification_channel="Where the 'Verify me' button is posted",
@@ -315,12 +339,13 @@ class OnboardingAdmin(app_commands.Group, name="onboarding", description="Set up
     )
     async def setup(
             self, interaction: discord.Interaction, welcome_channel: discord.TextChannel | None = None,
-            mode: MODES = "channel", verification: bool = False, newcomer_role: discord.Role | None = None,
-            verified_role: discord.Role | None = None, verification_channel: discord.TextChannel | None = None,
-            log_channel: discord.TextChannel | None = None,
+            mode: MODES = "channel", join_role: discord.Role | None = None, verification: bool = False,
+            newcomer_role: discord.Role | None = None, verified_role: discord.Role | None = None,
+            verification_channel: discord.TextChannel | None = None, log_channel: discord.TextChannel | None = None,
     ):
         changes = {"enabled": True, "welcome_mode": mode, "verification_enabled": verification}
-        for key, value in (("welcome_channel_id", welcome_channel), ("newcomer_role_id", newcomer_role),
+        for key, value in (("welcome_channel_id", welcome_channel), ("join_role_id", join_role),
+                           ("newcomer_role_id", newcomer_role),
                            ("verified_role_id", verified_role), ("verification_channel_id", verification_channel),
                            ("log_channel_id", log_channel)):
             if value is not None:
@@ -330,19 +355,22 @@ class OnboardingAdmin(app_commands.Group, name="onboarding", description="Set up
     @app_commands.command(name="configure", description="Change onboarding settings (only the options you fill in)")
     @app_commands.describe(
         enabled="Turn onboarding on or off", color="Embed colour, like #5865F2", card="Attach the welcome card image",
+        join_role="Role given to every new member as soon as they join",
         cooldown_minutes="Wait after too many wrong verification attempts",
         clear="Remove a channel or role setting",
     )
     async def configure(
             self, interaction: discord.Interaction, enabled: bool | None = None,
             welcome_channel: discord.TextChannel | None = None, mode: MODES | None = None,
-            color: str | None = None, card: bool | None = None, goodbye_channel: discord.TextChannel | None = None,
+            join_role: discord.Role | None = None, color: str | None = None, card: bool | None = None,
+            goodbye_channel: discord.TextChannel | None = None,
             log_channel: discord.TextChannel | None = None, tour_mode: TOUR_MODES | None = None,
             verification: bool | None = None, newcomer_role: discord.Role | None = None,
             verified_role: discord.Role | None = None, verification_channel: discord.TextChannel | None = None,
             require_rules: bool | None = None, max_attempts: app_commands.Range[int, 1, 10] | None = None,
             cooldown_minutes: app_commands.Range[int, 1, 1440] | None = None,
-            clear: Literal["goodbye_channel", "log_channel", "verified_role", "welcome_channel"] | None = None,
+            clear: Literal["goodbye_channel", "join_role", "log_channel", "verified_role",
+                           "welcome_channel"] | None = None,
     ):
         changes = {}
         if color is not None:
@@ -354,8 +382,9 @@ class OnboardingAdmin(app_commands.Group, name="onboarding", description="Set up
         simple = {"enabled": enabled, "welcome_mode": mode, "welcome_card": card, "tour_mode": tour_mode,
                   "verification_enabled": verification, "require_rules": require_rules, "max_attempts": max_attempts}
         changes.update({k: v for k, v in simple.items() if v is not None})
-        ids = {"welcome_channel_id": welcome_channel, "goodbye_channel_id": goodbye_channel,
-               "log_channel_id": log_channel, "newcomer_role_id": newcomer_role, "verified_role_id": verified_role,
+        ids = {"welcome_channel_id": welcome_channel, "join_role_id": join_role,
+               "goodbye_channel_id": goodbye_channel, "log_channel_id": log_channel,
+               "newcomer_role_id": newcomer_role, "verified_role_id": verified_role,
                "verification_channel_id": verification_channel}
         changes.update({k: v.id for k, v in ids.items() if v is not None})
         if cooldown_minutes is not None:
